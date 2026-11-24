@@ -271,7 +271,7 @@
       c.x += sp*s;
     }
 
-    // camera follows player, keeping them ~38% from left
+    // camera follows player, keeping them ~38% from the right (race runs right-to-left)
     const desired = Math.max(0, player.x - W*0.38);
     scrollX += (desired - scrollX) * Math.min(1, s*4);
 
@@ -325,10 +325,14 @@
   }
 
   // ---- drawing ----
+  // The race runs right-to-left (so the swimmer emoji faces the way it swims):
+  // world x=0 is the right-hand start wall, the finish is off to the left.
+  function screenX(worldX){ return W - (worldX - scrollX); }
+
   function drawWater(){
     ctx.clearRect(0,0,W,H);
     // moving shimmer lines
-    const off = (-scrollX*0.4) % 60;
+    const off = (scrollX*0.4) % 60;   // water drifts right as we swim left
     ctx.save();
     ctx.globalAlpha=.16; ctx.strokeStyle='#bfefff'; ctx.lineWidth=3;
     for(let x=off-60; x<W+60; x+=60){
@@ -351,19 +355,19 @@
   }
 
   function drawFinish(){
-    const fx = RACE_DIST - scrollX;
+    const fx = screenX(RACE_DIST);
     if(fx< -20 || fx>W+20) return;
     const sq=10;
     for(let y=0;y<H;y+=sq){
       for(let k=0;k<2;k++){
         ctx.fillStyle = ((Math.floor(y/sq)+k)%2===0)?'#fff':'#03102e';
-        ctx.fillRect(fx+k*sq, y, sq, sq);
+        ctx.fillRect(fx-(k+1)*sq, y, sq, sq);
       }
     }
   }
 
   function drawSwimmer(worldX, y, emoji, isPlayer){
-    const x = worldX - scrollX;
+    const x = screenX(worldX);
     if(x< -40 || x>W+40) return;
     ctx.save();
     ctx.font = (isPlayer?34:30)+'px serif';
