@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>PINBALL UNIT-01 — Bea's Arcade</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=League+Gothic&family=Archivo:wdth,wght@125,800&family=Share+Tech+Mono&family=Noto+Serif+JP:wght@700;900&display=swap');
+
+  :root {
+    --ink:#0a0a0a; --plate:#050403; --card:#111;
+    --frame:#e8441f; --frame-mid:#8c2810; --frame-dim:#331007;
+    --amber:#f08724; --red:#ff2218; --yellow:#f8ee18; --mint:#55f0b1; --white:#fafafa; --grey:#9c9c9c;
+    --display:'League Gothic', 'Arial Narrow', sans-serif;
+    --wide:'Archivo', system-ui, sans-serif;
+    --mono:'Share Tech Mono', ui-monospace, monospace;
+    --mincho:'Noto Serif JP', serif;
+    --hazard:repeating-linear-gradient(-45deg, var(--yellow) 0 10px, var(--ink) 10px 20px);
+  }
+  * { margin:0; padding:0; box-sizing:border-box; border-radius:0; }
+  html, body { height:100%; }
+  body {
+    font-family:var(--mono); color:var(--amber); background:var(--ink);
+    height:100%; display:flex; flex-direction:column; align-items:center;
+    overflow:hidden; touch-action:none; user-select:none; -webkit-user-select:none;
+  }
+  /* CRT scanlines over everything */
+  body::after {
+    content:''; position:fixed; inset:0; pointer-events:none; z-index:50;
+    background:repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px);
+    mix-blend-mode:multiply;
+  }
+
+  .hazard { width:100%; height:8px; background:var(--hazard); flex:none; }
+
+  .topbar {
+    width:100%; max-width:760px; display:flex; align-items:stretch;
+    justify-content:space-between; gap:.6rem; padding:.55rem .8rem .35rem;
+  }
+  .topbar a {
+    font-family:var(--mono); color:var(--amber); text-decoration:none; font-size:.85rem;
+    border:1px solid var(--frame); padding:.3rem .6rem; display:flex; align-items:center; white-space:nowrap;
+  }
+  .topbar a:hover { background:var(--frame); color:var(--ink); }
+  .title { display:flex; flex-direction:column; align-items:center; line-height:.9; }
+  h1 {
+    font-family:var(--display); font-weight:400; font-size:clamp(1.9rem, 8vw, 3rem);
+    letter-spacing:.04em; color:var(--white); text-transform:uppercase;
+    text-shadow:0 0 18px rgba(232,68,31,.55);
+  }
+  .jp { font-family:var(--mincho); font-weight:900; color:var(--frame); font-size:.75rem; letter-spacing:.35em; }
+  .mute {
+    width:44px; border:1px solid var(--frame); background:transparent; color:var(--amber);
+    cursor:pointer; font-family:var(--mono); font-size:.75rem;
+  }
+  .mute.off { color:var(--frame-mid); border-color:var(--frame-mid); }
+
+  .hud {
+    width:100%; max-width:760px; display:grid; grid-template-columns:1.4fr 1fr 1fr 1.2fr;
+    gap:1px; margin:0 .8rem; background:var(--frame-mid); border:1px solid var(--frame);
+  }
+  .cell { background:var(--plate); padding:.25rem .5rem .3rem; min-width:0; }
+  .cell .lbl { font-size:.62rem; color:var(--grey); letter-spacing:.08em; display:flex; justify-content:space-between; gap:.3rem; white-space:nowrap; }
+  .cell .lbl i { font-style:normal; font-family:var(--mincho); color:var(--frame); }
+  .cell .val { font-family:var(--display); font-size:1.75rem; line-height:1; color:var(--amber); letter-spacing:.03em; }
+  .cell.score .val { color:var(--white); }
+  .status .val { font-size:1.4rem; padding-top:.15rem; }
+  .status.nominal .val { color:var(--mint); }
+  .status.alert   .val { color:var(--red); animation:blink .35s steps(2) infinite; }
+  .status.ready   .val { color:var(--yellow); }
+  @keyframes blink { 50% { opacity:.25; } }
+
+  .stage {
+    position:relative; width:calc(100% - 1.6rem); max-width:760px; flex:1; min-height:0;
+    margin-top:.45rem; border:1px solid var(--frame); background:var(--plate); overflow:hidden;
+  }
+  .stage::before, .stage::after { /* corner brackets */
+    content:''; position:absolute; width:18px; height:18px; border:3px solid var(--amber); z-index:4; pointer-events:none;
+  }
+  .stage::before { left:4px; top:4px; border-right:none; border-bottom:none; }
+  .stage::after { right:4px; bottom:4px; border-left:none; border-top:none; }
+  canvas { display:block; width:100%; height:100%; }
+
+  .popup {
+    position:absolute; font-family:var(--display); pointer-events:none; white-space:nowrap;
+    transform:translate(-50%,-50%); color:var(--yellow); font-size:1.6rem; letter-spacing:.05em;
+    text-shadow:0 0 10px rgba(248,238,24,.6); animation:floatUp 1.1s steps(12) forwards; z-index:3;
+  }
+  .popup.red { color:var(--red); text-shadow:0 0 10px rgba(255,34,24,.7); }
+  @keyframes floatUp {
+    0%{opacity:0; transform:translate(-50%,-40%);}
+    15%{opacity:1;}
+    100%{opacity:0; transform:translate(-50%,-170%);}
+  }
+
+  .overlay {
+    position:absolute; inset:0; z-index:5; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:.8rem; padding:1.3rem; text-align:center;
+    background:rgba(5,4,3,.9);
+  }
+  .overlay.hidden { display:none; }
+  .overlay .tag { font-size:.75rem; color:var(--grey); letter-spacing:.2em; }
+  .overlay h2 {
+    font-family:var(--display); font-weight:400; font-size:clamp(3rem, 15vw, 5.5rem); line-height:.85;
+    color:var(--white); text-transform:uppercase; letter-spacing:.03em;
+  }
+  .overlay h2.alert { color:var(--red); text-shadow:0 0 24px rgba(255,34,24,.6); }
+  .overlay .jp { font-size:1rem; }
+  .overlay .bar { width:min(420px, 90%); height:14px; background:var(--hazard); }
+  .overlay p { max-width:460px; line-height:1.5; font-size:.92rem; color:var(--amber); }
+  .overlay p b { color:var(--yellow); font-weight:400; }
+  .overlay .grid { display:grid; grid-template-columns:auto auto; gap:.15rem 1.2rem; text-align:left; font-size:.85rem; }
+  .overlay .grid span:nth-child(odd) { color:var(--grey); }
+  .overlay .read { font-family:var(--display); font-size:2.4rem; color:var(--white); line-height:1; }
+  .btn {
+    font-family:var(--wide); font-weight:800; font-stretch:125%; cursor:pointer; text-transform:uppercase;
+    border:none; padding:.75rem 1.6rem; font-size:.95rem; letter-spacing:.12em;
+    color:var(--ink); background:var(--frame); transition:background .1s;
+  }
+  .btn:hover { background:var(--yellow); }
+
+  .touchbar {
+    width:100%; max-width:760px; display:grid; grid-template-columns:1fr .8fr 1fr;
+    gap:.5rem; padding:.5rem .8rem .3rem;
+  }
+  .touchbar button {
+    min-height:60px; border:1px solid var(--frame); background:var(--plate); color:var(--amber);
+    font-family:var(--display); font-size:1.5rem; letter-spacing:.06em;
+    touch-action:none; -webkit-tap-highlight-color:transparent;
+  }
+  .touchbar button small { display:block; font-family:var(--mincho); font-size:.65rem; color:var(--frame); letter-spacing:.2em; }
+  .touchbar button.on { background:var(--frame); color:var(--ink); }
+  .touchbar button.on small { color:var(--ink); }
+  .touchbar button.launch { border-color:var(--yellow); color:var(--yellow); }
+  @media (hover:hover) and (pointer:fine) { .touchbar { display:none; } }
+
+  footer { padding:.3rem 1rem .4rem; font-size:.7rem; color:var(--frame-mid); letter-spacing:.15em; }
+
+  @media (max-width:560px) {
+    .hud { grid-template-columns:1.3fr 1fr 1fr; }
+    .hud .status { grid-column:1 / -1; display:flex; align-items:center; justify-content:space-between; }
+    .status .val { padding:0; font-size:1.2rem; }
+  }
+</style>
+</head>
+<body>
+
+  <div class="hazard"></div>
+  <div class="topbar">
+    <a href="bea-arcade.html">◄ BEA'S ARCADE</a>
+    <div class="title"><h1>Pinball Unit-01</h1><span class="jp">弾球迎撃システム</span></div>
+    <button class="mute" id="muteBtn" title="Toggle sound" aria-label="Toggle sound">SND<br>ON</button>
+  </div>
+
+  <div class="hud">
+    <div class="cell score"><div class="lbl">SCORE <i>得点</i></div><div class="val" id="score">0</div></div>
+    <div class="cell"><div class="lbl">BALLS <i>残弾</i></div><div class="val" id="balls">3</div></div>
+    <div class="cell"><div class="lbl">BEST <i>記録</i></div><div class="val" id="best">0</div></div>
+    <div class="cell status ready" id="statusCell"><div class="lbl">STATUS <i>状態</i></div><div class="val" id="status">STANDBY</div></div>
+  </div>
+
+  <div class="stage" id="stage">
+    <canvas id="game"></canvas>
+
+    <div class="overlay" id="startScreen">
+      <div class="tag">SYSTEM 01 // INTERCEPT PROTOCOL</div>
+      <h2>Pinball</h2>
+      <div class="jp">弾球迎撃システム起動</div>
+      <div class="bar"></div>
+      <p>Launch the ball. Keep it in play. Hit the <b>hex bumpers</b> and knock down all three <b>B·E·A</b> targets to raise the bonus multiplier. <b>3 balls</b>.</p>
+      <div class="grid">
+        <span>L-FLIPPER</span><span>← / Z / tap left</span>
+        <span>R-FLIPPER</span><span>→ / M / tap right</span>
+        <span>LAUNCH</span><span>hold SPACE / ↓, release</span>
+      </div>
+      <button class="btn" id="startBtn">Activate ▶</button>
+    </div>
+
+    <div class="overlay hidden" id="overScreen">
+      <div class="tag">ALL BALLS LOST // 全弾喪失</div>
+      <h2 class="alert" id="overTitle">Game Over</h2>
+      <div class="bar"></div>
+      <div class="grid">
+        <span>FINAL SCORE</span><span class="read" id="finalScore">0</span>
+        <span>BEST</span><span class="read" id="bestScore">0</span>
+      </div>
+      <button class="btn" id="againBtn">Reboot ↻</button>
+    </div>
+  </div>
+
+  <div class="touchbar">
+    <button data-k="left" aria-label="Left flipper">◀ FLIP<small>左</small></button>
+    <button class="launch" data-k="launch" aria-label="Launch">LAUNCH<small>発射</small></button>
+    <button data-k="right" aria-label="Right flipper">FLIP ▶<small>右</small></button>
+  </div>
+
+  <footer>BEA'S ARCADE // UNIT-01 // ALL SYSTEMS NOMINAL</footer>
+  <div class="hazard"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const stage = $('stage'), canvas = $('game'), ctx = canvas.getContext('2d');
+  const scoreEl = $('score'), ballsEl = $('balls'), bestEl = $('best');
+  const startScreen = $('startScreen'), overScreen = $('overScreen'), muteBtn = $('muteBtn');
+
+  // ---- table (logical units; the table is 400 x 720) ----
+  const TW = 400, TH = 720;
+  const R = 9;                          // ball radius
+  const GRAV = 880;                     // table slope gravity
+  const MAX_SPEED = 1500;
+  const LANE_X = 350, RIGHT_X = 380, LEFT_X = 20;
+  const PLUNGER_Y = 660;
+  const FLIP_LEN = 64, FLIP_R = 8, FLIP_REST = 0.52, FLIP_UP = -0.5, FLIP_SPEED = 22;
+  const BALL_SAVE = 3;                  // seconds after launch where a drain is forgiven
+
+  const segs = [];                      // {ax,ay,bx,by,e,kind,...}
+  function seg(ax, ay, bx, by, opts) { const s = Object.assign({ ax, ay, bx, by, e: 0.5, kind: 'wall', on: true }, opts || {}); segs.push(s); return s; }
+
+  // top arch: semicircle joining the left wall to the right wall
+  const ARC_CX = 200, ARC_CY = 200, ARC_R = 180, ARC_N = 28;
+  for (let i = 0; i < ARC_N; i++) {
+    const a1 = Math.PI + Math.PI * i / ARC_N, a2 = Math.PI + Math.PI * (i + 1) / ARC_N;
+    seg(ARC_CX + ARC_R * Math.cos(a1), ARC_CY + ARC_R * Math.sin(a1), ARC_CX + ARC_R * Math.cos(a2), ARC_CY + ARC_R * Math.sin(a2), { e: 0.6 });
+  }
+  seg(LEFT_X, 200, LEFT_X, 540);                  // left wall
+  seg(LEFT_X, 540, 112, 607);                     // left inlane guide to flipper
+  seg(RIGHT_X, 200, RIGHT_X, TH);                 // right outer wall
+  seg(LANE_X, 215, LANE_X, TH);                   // plunger lane wall
+  seg(LANE_X, 540, 258, 607);                     // right inlane guide
+  const gate = seg(LANE_X, 214, RIGHT_X - 2, 182, { on: false, e: 0.4 }); // closes lane after launch
+
+  // slingshots (triangles; the long face kicks)
+  function sling(ax, ay, bx, by, cx2, cy2) {
+    seg(ax, ay, bx, by);
+    seg(bx, by, cx2, cy2);
+    return seg(cx2, cy2, ax, ay, { kind: 'sling', e: 0.4 });
+  }
+  const slings = [sling(62, 445, 62, 515, 104, 553), sling(288, 445, 288, 515, 246, 553)];
+
+  // B-E-A drop targets
+  const targets = ['B', 'E', 'A'].map((ch, i) => {
+    const x = 138 + i * 47;
+    return Object.assign(seg(x - 14, 150, x + 14, 150, { kind: 'target', e: 0.5 }), { ch, x, lit: false });
+  });
+  // little posts either side of the targets
+  seg(110, 140, 114, 160); seg(264, 140, 260, 160);
+
+  const bumpers = [
+    { x: 135, y: 255, r: 24, flash: 0 },
+    { x: 235, y: 255, r: 24, flash: 0 },
+    { x: 185, y: 335, r: 24, flash: 0 },
+    { x: 44, y: 300, r: 13, flash: 0 },          // small kicker on the left wall
+  ];
+
+  const flippers = [
+    { px: 112, py: 607, side: 1, ang: FLIP_REST, w: 0, key: 'left' },
+    { px: 258, py: 607, side: -1, ang: FLIP_REST, w: 0, key: 'right' },
+  ];
+
+  // ---- state ----
+  let W = 0, H = 0, dpr = 1, sc = 1, ox = 0, oy = 0;
+  let ball = null;                // {x,y,vx,vy}
+  let state = 'idle';             // idle | play | over
+  let score = 0, balls = 3, saveTimer = 0, saveUsed = false, stillTimer = 0, mult = 1;
+  let plunge = 0, charging = false;
+  let muted = false, lastT = 0, acc = 0;
+  let sparkles = [], alarm = 0;
+  const keys = { left: false, right: false, launch: false };
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const best = () => { try { return parseInt(localStorage.getItem('pinballBest') || '0', 10) || 0; } catch (e) { return 0; } };
+  const saveBest = v => { try { localStorage.setItem('pinballBest', String(v)); } catch (e) {} };
+
+  // ---- audio ----
+  let actx = null;
+  function ensureAudio() { try { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume(); } catch (e) {} }
+  function tone(f1, f2, dur, type, vol) {
+    if (muted) return;
+    try {
+      ensureAudio();
+      const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+      o.type = type || 'triangle';
+      o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+      g.gain.setValueAtTime(vol || .1, t); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+      o.connect(g); g.connect(actx.destination); o.start(t); o.stop(t + dur);
+    } catch (e) {}
+  }
+  const sfx = {
+    bumper: () => tone(880, 1320, .12, 'triangle', .12),
+    sling: () => tone(520, 300, .08, 'square', .06),
+    flip: () => tone(180, 120, .05, 'square', .04),
+    target: () => tone(660, 990, .15, 'triangle', .1),
+    launch: () => tone(200, 700, .25, 'sawtooth', .06),
+    drain: () => { tone(440, 110, .6, 'triangle', .12); },
+    bonus: () => [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => tone(f, f * 1.01, .15, 'triangle', .1), i * 80)),
+  };
+
+  // ---- layout ----
+  function resize() {
+    const r = stage.getBoundingClientRect();
+    W = r.width; H = r.height; dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    sc = Math.min(W / TW, H / TH);
+    ox = (W - TW * sc) / 2; oy = (H - TH * sc) / 2;
+  }
+  window.addEventListener('resize', resize);
+
+  function popup(text, x, y, red) {
+    const el = document.createElement('div');
+    el.className = 'popup' + (red ? ' red' : ''); el.textContent = text;
+    el.style.left = (ox + x * sc) + 'px'; el.style.top = (oy + y * sc) + 'px';
+    stage.appendChild(el);
+    setTimeout(() => el.remove(), 1200);
+  }
+  function addScore(n, x, y, show) {
+    score += n * mult; scoreEl.textContent = score;
+    if (show) popup('+' + n * mult, x, y);
+  }
+  function sparkle(x, y, c, n) {
+    for (let i = 0; i < n; i++) {
+      const a = rand(0, Math.PI * 2), s = rand(40, 180);
+      sparkles.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: rand(.3, .7), max: .7, c });
+    }
+  }
+
+  // ---- game flow ----
+  function startGame() {
+    ensureAudio(); resize();
+    score = 0; balls = 3; mult = 1;
+    scoreEl.textContent = 0; ballsEl.textContent = balls;
+    targets.forEach(t => { t.lit = false; t.on = true; });
+    startScreen.classList.add('hidden'); overScreen.classList.add('hidden');
+    state = 'play';
+    newBall();
+  }
+  function newBall(keepSave) {
+    ball = { x: (LANE_X + RIGHT_X) / 2, y: PLUNGER_Y - R - 1, vx: 0, vy: 0 };
+    gate.on = false; plunge = 0; charging = false; saveTimer = 0; stillTimer = 0;
+    if (!keepSave) saveUsed = false;
+  }
+  const inLane = () => ball && ball.x > LANE_X && ball.y > 215;
+  const onPlunger = () => inLane() && ball.y > PLUNGER_Y - R - 6;
+
+  function launch() {
+    if (!onPlunger()) { plunge = 0; return; }
+    ball.vy = -(980 + 620 * plunge);
+    sfx.launch();
+    saveTimer = BALL_SAVE;
+    plunge = 0;
+  }
+
+  function drain() {
+    if (saveTimer > 0 && !saveUsed) {
+      saveUsed = true;
+      popup('BALL SAVED // 救助', 185, 520);
+      tone(784, 1046, .2, 'triangle', .1);
+      newBall(true);
+      return;
+    }
+    sfx.drain();
+    balls--; ballsEl.textContent = Math.max(0, balls);
+    mult = 1;
+    alarm = 1;
+    if (balls > 0) { popup(balls === 1 ? 'LAST BALL // 最終' : 'BALL LOST // 喪失', 185, 520, true); newBall(); return; }
+    ball = null;
+    state = 'over';
+    const b = best(), record = score > b;
+    if (record) saveBest(score);
+    bestEl.textContent = Math.max(b, score);
+    setTimeout(() => {
+      $('finalScore').textContent = score; $('bestScore').textContent = Math.max(b, score);
+      $('overTitle').textContent = record && score > 0 ? 'New Record' : 'Game Over';
+      overScreen.classList.remove('hidden');
+    }, 700);
+  }
+
+  // ---- physics ----
+  function collideSeg(s, ax, ay, bx, by, rad, surfV) {
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy || 1;
+    let t = ((ball.x - ax) * dx + (ball.y - ay) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    const px = ax + dx * t, py = ay + dy * t;
+    let nx = ball.x - px, ny = ball.y - py;
+    const d = Math.hypot(nx, ny);
+    if (d >= R + rad || d === 0) return null;
+    nx /= d; ny /= d;
+    ball.x = px + nx * (R + rad); ball.y = py + ny * (R + rad);
+    const svx = surfV ? surfV(px, py)[0] : 0, svy = surfV ? surfV(px, py)[1] : 0;
+    let rvx = ball.vx - svx, rvy = ball.vy - svy;
+    const vn = rvx * nx + rvy * ny;
+    if (vn < 0) {
+      const e = s ? s.e : 0.35;
+      rvx -= (1 + e) * vn * nx; rvy -= (1 + e) * vn * ny;
+      ball.vx = rvx + svx; ball.vy = rvy + svy;
+    }
+    return { nx, ny, vn };
+  }
+
+  function step(dt) {
+    // flippers
+    for (const f of flippers) {
+      const target = keys[f.key] && state === 'play' ? FLIP_UP : FLIP_REST;
+      const prev = f.ang;
+      if (f.ang > target) f.ang = Math.max(target, f.ang - FLIP_SPEED * dt);
+      else if (f.ang < target) f.ang = Math.min(target, f.ang + FLIP_SPEED * 0.6 * dt);
+      f.w = (f.ang - prev) / dt;
+    }
+    if (!ball) return;
+
+    // plunger
+    if (charging) plunge = Math.min(1, plunge + dt * 1.1);
+
+    ball.vy += GRAV * dt;
+    const sp = Math.hypot(ball.vx, ball.vy);
+    if (sp > MAX_SPEED) { ball.vx *= MAX_SPEED / sp; ball.vy *= MAX_SPEED / sp; }
+    ball.x += ball.vx * dt; ball.y += ball.vy * dt;
+
+    // once the ball has left the plunger lane, shut the gate
+    if (!gate.on && ball.x < LANE_X - R - 2 && ball.y < 300) gate.on = true;
+
+    // plunger top
+    if (ball.x > LANE_X && ball.y > PLUNGER_Y - R + plunge * 26) {
+      ball.y = PLUNGER_Y - R + plunge * 26;
+      if (ball.vy > 0) ball.vy = ball.vy > 120 ? -ball.vy * 0.2 : 0;
+      ball.vx = 0;
+    }
+
+    for (const s of segs) {
+      if (!s.on) continue;
+      const hit = collideSeg(s, s.ax, s.ay, s.bx, s.by, s.kind === 'target' ? 3 : 1.5);
+      if (!hit) continue;
+      if (s.kind === 'sling' && hit.vn < -60) {
+        ball.vx += hit.nx * 420; ball.vy += hit.ny * 420;
+        s.flash = 1; sfx.sling(); addScore(10);
+      } else if (s.kind === 'target' && hit.vn < -40) {
+        hitTarget(s);
+      }
+    }
+
+    for (const b of bumpers) {
+      let nx = ball.x - b.x, ny = ball.y - b.y;
+      const d = Math.hypot(nx, ny);
+      if (d < b.r + R && d > 0) {
+        nx /= d; ny /= d;
+        ball.x = b.x + nx * (b.r + R); ball.y = b.y + ny * (b.r + R);
+        const vn = ball.vx * nx + ball.vy * ny;
+        if (vn < 0) { ball.vx -= 2 * vn * nx; ball.vy -= 2 * vn * ny; }
+        ball.vx += nx * 360; ball.vy += ny * 360;
+        b.flash = 1; sfx.bumper(); addScore(100, b.x, b.y - b.r - 10, true);
+        sparkle(b.x + nx * b.r, b.y + ny * b.r, '#f8ee18', 8);
+      }
+    }
+
+    for (const f of flippers) {
+      const tx = f.px + f.side * Math.cos(f.ang) * FLIP_LEN, ty = f.py + Math.sin(f.ang) * FLIP_LEN;
+      // world angular velocity (right flipper is mirrored)
+      const wz = f.w * f.side;
+      collideSeg({ e: 0.3 }, f.px, f.py, tx, ty, FLIP_R, (px, py) => [-wz * (py - f.py), wz * (px - f.px)]);
+    }
+  }
+
+  function hitTarget(t) {
+    t.on = false; t.lit = true;
+    sfx.target(); addScore(250, t.x, 130, true);
+    sparkle(t.x, 150, '#55f0b1', 10);
+    if (targets.every(x => x.lit)) {
+      setTimeout(() => {
+        addScore(1500, 185, 200, true);
+        mult = Math.min(5, mult + 1);
+        popup(`B·E·A COMPLETE // x${mult}`, 185, 230);
+        sfx.bonus();
+        targets.forEach(x => { x.lit = false; x.on = true; });
+      }, 250);
+    }
+  }
+
+  function update(dt) {
+    for (let i = sparkles.length - 1; i >= 0; i--) {
+      const p = sparkles[i]; p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.life <= 0) sparkles.splice(i, 1);
+    }
+    for (const b of bumpers) b.flash = Math.max(0, b.flash - dt * 4);
+    alarm = Math.max(0, alarm - dt * 1.5);
+    for (const s of slings) s.flash = Math.max(0, (s.flash || 0) - dt * 5);
+
+    if (state === 'play' && ball) {
+      charging = keys.launch && onPlunger();
+      if (saveTimer > 0 && !inLane()) saveTimer -= dt;
+      // nudge a stuck ball (not while resting on the plunger or a raised flipper)
+      if (!inLane() && Math.hypot(ball.vx, ball.vy) < 8 && !keys.left && !keys.right) {
+        stillTimer += dt;
+        if (stillTimer > 2.5) { ball.vx = rand(-150, 150); ball.vy = -250; stillTimer = 0; }
+      } else stillTimer = 0;
+    }
+
+    // fixed small physics steps so the fast ball can't tunnel through things
+    acc += dt;
+    const h = 1 / 480;
+    while (acc >= h) { step(h); acc -= h; }
+
+    if (state === 'play' && ball && ball.y > TH + 20) drain();
+  }
+
+  // ---- drawing ----
+  const C = {
+    plate: '#050403', grid: '#2a0d05', frame: '#e8441f', frameMid: '#8c2810', amber: '#f08724',
+    red: '#ff2218', yellow: '#f8ee18', mint: '#55f0b1', white: '#fafafa', grey: '#9c9c9c',
+  };
+  const DISPLAY = '"League Gothic", "Arial Narrow", sans-serif';
+  const MONO = '"Share Tech Mono", monospace';
+  const JP = '"Noto Serif JP", serif';
+
+  function hexPath(x, y, r, rot) {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = rot + i * Math.PI / 3;
+      i ? ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r) : ctx.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+    }
+    ctx.closePath();
+  }
+  let hexCache = null;
+  function hexGrid() {
+    // pre-render the hex floor once per resize
+    const key = W + 'x' + H + '@' + dpr;
+    if (hexCache && hexCache.key === key) return hexCache.cv;
+    const cv = document.createElement('canvas');
+    cv.width = TW * 2; cv.height = TH * 2;
+    const c = cv.getContext('2d'); c.scale(2, 2);
+    c.strokeStyle = C.grid; c.lineWidth = 1;
+    const r = 16, hw = Math.sqrt(3) * r;
+    for (let row = 0, y = 0; y < TH + r; row++, y += r * 1.5) {
+      for (let x = (row % 2) * hw / 2; x < TW + hw; x += hw) {
+        c.beginPath();
+        for (let i = 0; i < 6; i++) { const a = Math.PI / 6 + i * Math.PI / 3; i ? c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r) : c.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r); }
+        c.closePath(); c.stroke();
+      }
+    }
+    hexCache = { key, cv };
+    return cv;
+  }
+  function hazardFill(path, size) {
+    ctx.save(); path(); ctx.clip();
+    ctx.fillStyle = C.plate; ctx.fillRect(0, 0, TW, TH);
+    ctx.strokeStyle = C.yellow; ctx.lineWidth = size;
+    ctx.beginPath();
+    for (let k = -TH; k < TW + TH; k += size * 2) { ctx.moveTo(k, 0); ctx.lineTo(k + TH, TH); }
+    ctx.stroke(); ctx.restore();
+  }
+  function tablePath() {
+    ctx.beginPath();
+    ctx.moveTo(LEFT_X, TH); ctx.lineTo(LEFT_X, ARC_CY);
+    ctx.arc(ARC_CX, ARC_CY, ARC_R, Math.PI, Math.PI * 2);
+    ctx.lineTo(RIGHT_X, TH); ctx.closePath();
+  }
+
+  function draw(t) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = C.plate; ctx.fillRect(0, 0, W, H);
+    ctx.save();
+    ctx.translate(ox, oy); ctx.scale(sc, sc);
+
+    // floor: hex grid + giant unit number + telemetry text
+    ctx.save(); tablePath(); ctx.clip();
+    ctx.drawImage(hexGrid(), 0, 0, TW, TH);
+    ctx.fillStyle = 'rgba(232,68,31,.09)';
+    ctx.font = `300px ${DISPLAY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('01', 185, 430);
+    ctx.fillStyle = 'rgba(232,68,31,.28)'; ctx.font = `900 16px ${JP}`;
+    ctx.fillText('迎 撃 区 域', 185, 545);
+    ctx.font = `10px ${MONO}`; ctx.fillStyle = C.frameMid; ctx.textAlign = 'left';
+    ctx.fillText('SECTOR-A // FIELD', 30, 210);
+    ctx.fillText(`T+${(t / 1000).toFixed(1)}`, 30, 222);
+    ctx.textAlign = 'right';
+    ctx.fillText(ball ? `X ${ball.x.toFixed(0).padStart(3, '0')} Y ${ball.y.toFixed(0).padStart(3, '0')}` : 'X --- Y ---', 340, 210);
+    ctx.fillText(ball ? `V ${Math.hypot(ball.vx, ball.vy).toFixed(0).padStart(4, '0')}` : 'V ----', 340, 222);
+    // drain danger zone
+    hazardFill(() => { ctx.beginPath(); ctx.rect(150, 660, 70, 60); }, 6);
+    ctx.fillStyle = C.red; ctx.font = `20px ${DISPLAY}`; ctx.textAlign = 'center';
+    ctx.fillText('DANGER', 185, 650);
+    // plunger lane
+    ctx.fillStyle = 'rgba(248,238,24,.05)'; ctx.fillRect(LANE_X, 200, RIGHT_X - LANE_X, TH);
+    ctx.restore();
+
+    // walls: orange line art with glow
+    ctx.lineCap = 'square'; ctx.lineJoin = 'miter';
+    ctx.shadowColor = C.frame; ctx.shadowBlur = 8;
+    ctx.strokeStyle = C.frame; ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (const s of segs) {
+      if (s.kind === 'target' || s.kind === 'sling' || (s === gate && !s.on)) continue;
+      ctx.moveTo(s.ax, s.ay); ctx.lineTo(s.bx, s.by);
+    }
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    // inner offset line for a double-rule look on the outer frame
+    ctx.strokeStyle = C.frameMid; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(LEFT_X + 6, 540); ctx.lineTo(LEFT_X + 6, ARC_CY);
+    ctx.arc(ARC_CX, ARC_CY, ARC_R - 6, Math.PI, Math.PI * 2); ctx.lineTo(RIGHT_X - 6, 200); ctx.stroke();
+
+    // slingshots: hazard-striped wedges, flash red when they kick
+    slings.forEach((s, i) => {
+      const tri = i === 0 ? [[62, 445], [62, 515], [104, 553]] : [[288, 445], [288, 515], [246, 553]];
+      const path = () => { ctx.beginPath(); tri.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath(); };
+      if (s.flash) { path(); ctx.fillStyle = C.red; ctx.fill(); } else hazardFill(path, 4);
+      path(); ctx.strokeStyle = s.flash ? C.yellow : C.frame; ctx.lineWidth = 2; ctx.stroke();
+    });
+
+    // B-E-A targets
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (const tg of targets) {
+      ctx.fillStyle = tg.lit ? C.mint : C.plate;
+      ctx.strokeStyle = tg.lit ? C.mint : C.amber; ctx.lineWidth = 2;
+      const h = tg.lit ? 6 : 14, y = tg.lit ? 148 : 140;
+      ctx.fillRect(tg.x - 15, y, 30, h); ctx.strokeRect(tg.x - 15, y, 30, h);
+      ctx.fillStyle = tg.lit ? C.mint : C.amber; ctx.font = `22px ${DISPLAY}`;
+      ctx.fillText(tg.ch, tg.x, 122);
+    }
+    ctx.font = `10px ${MONO}`; ctx.fillStyle = mult > 1 ? C.yellow : C.frameMid;
+    ctx.fillText(`MULTIPLIER x${mult}`, 185, 98);
+
+    // hex bumpers
+    bumpers.forEach((b, i) => {
+      const f = b.flash;
+      ctx.save(); ctx.translate(b.x, b.y);
+      ctx.shadowColor = f ? C.yellow : C.frame; ctx.shadowBlur = 6 + f * 18;
+      hexPath(0, 0, b.r + 2, t / 2000 * (i % 2 ? 1 : -1));
+      ctx.fillStyle = f ? `rgba(248,238,24,${.3 + f * .6})` : 'rgba(5,4,3,.9)'; ctx.fill();
+      ctx.strokeStyle = f ? C.yellow : C.amber; ctx.lineWidth = 2.5; ctx.stroke();
+      ctx.shadowBlur = 0;
+      hexPath(0, 0, b.r * .55, t / 2000 * (i % 2 ? -1 : 1));
+      ctx.strokeStyle = f ? C.white : C.frameMid; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = f ? '#0a0a0a' : C.amber; ctx.font = `14px ${DISPLAY}`;
+      ctx.fillText('0' + (i + 1), 0, 1);
+      ctx.restore();
+    });
+
+    // flippers
+    for (const f of flippers) {
+      const tx = f.px + f.side * Math.cos(f.ang) * FLIP_LEN, ty = f.py + Math.sin(f.ang) * FLIP_LEN;
+      const up = keys[f.key] && state === 'play';
+      ctx.lineCap = 'round';
+      ctx.shadowColor = up ? C.yellow : C.frame; ctx.shadowBlur = up ? 14 : 6;
+      ctx.strokeStyle = up ? C.yellow : C.amber; ctx.lineWidth = FLIP_R * 2;
+      ctx.beginPath(); ctx.moveTo(f.px, f.py); ctx.lineTo(tx, ty); ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = C.plate; ctx.lineWidth = FLIP_R * 2 - 6;
+      ctx.beginPath(); ctx.moveTo(f.px, f.py); ctx.lineTo(tx, ty); ctx.stroke();
+      ctx.fillStyle = up ? C.yellow : C.amber; ctx.beginPath(); ctx.arc(f.px, f.py, 3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.lineCap = 'square';
+
+    // plunger + launch power level bars
+    const py = PLUNGER_Y + plunge * 26;
+    ctx.fillStyle = C.yellow; ctx.fillRect(LANE_X + 3, py, RIGHT_X - LANE_X - 6, 6);
+    hazardFill(() => { ctx.beginPath(); ctx.rect(LANE_X + 6, py + 6, RIGHT_X - LANE_X - 12, TH - py - 6); }, 4);
+    const ready = state === 'play' && ball && onPlunger();
+    for (let i = 0; i < 12; i++) {
+      const on = plunge * 12 > i;
+      ctx.fillStyle = on ? (i > 8 ? C.red : i > 5 ? C.yellow : C.mint) : '#1f1f23';
+      ctx.fillRect(LANE_X + 6, 625 - i * 9, RIGHT_X - LANE_X - 12, 6);
+    }
+    if (ready) {
+      ctx.save(); ctx.translate(LANE_X + 15, 450); ctx.rotate(-Math.PI / 2);
+      ctx.fillStyle = Math.floor(t / 300) % 2 ? C.yellow : C.frameMid; ctx.font = `11px ${MONO}`;
+      ctx.fillText(plunge > 0 ? 'RELEASE ▶' : 'HOLD TO CHARGE', 0, 0); ctx.restore();
+    }
+
+    // sparks
+    for (const p of sparkles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.fillStyle = p.c;
+      ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+    }
+    ctx.globalAlpha = 1;
+
+    // ball: bright white core + targeting reticle
+    if (ball) {
+      ctx.shadowColor = C.white; ctx.shadowBlur = 14;
+      ctx.fillStyle = C.white; ctx.beginPath(); ctx.arc(ball.x, ball.y, R, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(255,34,24,.7)'; ctx.lineWidth = 1;
+      const rr = R + 6;
+      ctx.beginPath();
+      for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) {
+        ctx.moveTo(ball.x + dx * rr, ball.y + dy * (rr - 4)); ctx.lineTo(ball.x + dx * rr, ball.y + dy * rr); ctx.lineTo(ball.x + dx * (rr - 4), ball.y + dy * rr);
+      }
+      ctx.stroke();
+    }
+
+    // full-table red flash when a ball is lost
+    if (alarm > 0) { ctx.fillStyle = `rgba(255,34,24,${alarm * .35})`; tablePath(); ctx.fill(); }
+    ctx.restore();
+  }
+
+  // ---- status readout ----
+  const statusEl = $('status'), statusCell = $('statusCell');
+  let lastStatus = '';
+  function setStatus(text, cls) {
+    if (text === lastStatus) return;
+    lastStatus = text; statusEl.textContent = text;
+    statusCell.className = 'cell status ' + cls;
+  }
+  function updateStatus() {
+    if (state !== 'play' || !ball) return setStatus(state === 'over' ? 'TERMINATED' : 'STANDBY', state === 'over' ? 'alert' : 'ready');
+    if (onPlunger()) return setStatus(plunge > 0 ? `CHARGE ${Math.round(plunge * 100)}%` : 'LAUNCH READY', 'ready');
+    if (ball.y > 560 && ball.vy > 0 && ball.x < LANE_X) return setStatus('ALERT', 'alert');
+    if (balls === 1) return setStatus('CRITICAL', 'alert');
+    setStatus(mult > 1 ? `NOMINAL x${mult}` : 'NOMINAL', 'nominal');
+  }
+
+  function frame(t) {
+    const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+    update(dt); draw(t); updateStatus();
+    requestAnimationFrame(frame);
+  }
+
+  // ---- input ----
+  function setKey(k, v) {
+    if (k === 'launch') { if (keys.launch && !v && state === 'play') launch(); keys.launch = v; return; }
+    if (v && !keys[k] && state === 'play') sfx.flip();
+    keys[k] = v;
+  }
+  const KEYMAP = { ArrowLeft: 'left', KeyZ: 'left', KeyA: 'left', ShiftLeft: 'left', ArrowRight: 'right', KeyM: 'right', KeyD: 'right', Slash: 'right', ShiftRight: 'right', Space: 'launch', ArrowDown: 'launch', Enter: 'launch' };
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Enter' && state !== 'play') { startGame(); return; }
+    const k = KEYMAP[e.code];
+    if (k) { e.preventDefault(); ensureAudio(); if (!e.repeat) setKey(k, true); }
+  });
+  window.addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) setKey(k, false); });
+  window.addEventListener('blur', () => { keys.left = keys.right = false; keys.launch = false; });
+
+  // touch the table: left half = left flipper, right half = right flipper;
+  // while the ball sits on the plunger, any hold pulls the spring
+  const touches = new Map();
+  canvas.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault(); ensureAudio();
+    const r = canvas.getBoundingClientRect();
+    const k = state === 'play' && ball && onPlunger() ? 'launch' : (e.clientX - r.left < r.width / 2 ? 'left' : 'right');
+    touches.set(e.pointerId, k); setKey(k, true);
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+  const release = e => {
+    const k = touches.get(e.pointerId); if (!k) return;
+    touches.delete(e.pointerId);
+    if (![...touches.values()].includes(k)) setKey(k, false);
+  };
+  canvas.addEventListener('pointerup', release);
+  canvas.addEventListener('pointercancel', release);
+  canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+  document.querySelectorAll('.touchbar button').forEach(b => {
+    const k = b.dataset.k;
+    b.addEventListener('pointerdown', e => { e.preventDefault(); ensureAudio(); setKey(k, true); b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (_) {} });
+    const off = () => { if (b.classList.contains('on')) { b.classList.remove('on'); setKey(k, false); } };
+    b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  });
+
+  $('startBtn').addEventListener('click', startGame);
+  $('againBtn').addEventListener('click', startGame);
+  muteBtn.addEventListener('click', () => { muted = !muted; muteBtn.innerHTML = muted ? 'SND<br>OFF' : 'SND<br>ON'; muteBtn.classList.toggle('off', muted); });
+
+  resize();
+  bestEl.textContent = best();
+  lastT = performance.now();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
