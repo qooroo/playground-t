@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🚀 Lunar Lander — Theo's Arcade</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Bungee&family=Fredoka:wght@500;700&display=swap');
+
+  :root {
+    --pink:#ff2bd6; --cyan:#00f0ff; --yellow:#ffe600; --lime:#7cff00;
+    --orange:#ff8a00; --ink:#11002b;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { height:100%; }
+  body {
+    font-family:'Fredoka', system-ui, sans-serif; color:#fff;
+    background:
+      radial-gradient(circle at 20% 10%, rgba(0,240,255,.22), transparent 45%),
+      radial-gradient(circle at 85% 20%, rgba(255,43,214,.25), transparent 45%),
+      linear-gradient(135deg,#1b0040,#0d0024 60%,#06001a);
+    display:flex; flex-direction:column; align-items:center;
+    height:100%; overflow:hidden; touch-action:none;
+    user-select:none; -webkit-user-select:none;
+  }
+
+  .topbar {
+    width:100%; max-width:900px; display:flex; align-items:center;
+    justify-content:space-between; padding:.7rem 1rem .3rem; gap:.5rem;
+  }
+  .topbar a { color:var(--cyan); text-decoration:none; font-weight:700; font-size:.95rem; text-shadow:0 0 8px var(--cyan); white-space:nowrap; }
+  .topbar a:hover { color:var(--yellow); text-shadow:0 0 8px var(--yellow); }
+  h1 {
+    font-family:'Bungee', sans-serif; font-size:clamp(1.1rem,4.6vw,1.9rem);
+    background:linear-gradient(90deg,var(--cyan),var(--lime),var(--yellow));
+    -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
+    filter:drop-shadow(0 0 10px rgba(0,240,255,.6)); white-space:nowrap;
+  }
+  .mute { background:none; border:none; cursor:pointer; font-size:1.4rem; }
+  .mute.off { opacity:.45; }
+
+  .hud {
+    width:100%; max-width:900px; display:flex; justify-content:space-between;
+    align-items:center; padding:.2rem 1rem .4rem; font-weight:700; font-size:1.05rem; gap:.5rem;
+  }
+  .hud .score { color:var(--lime); text-shadow:0 0 8px var(--lime); }
+  .hud .level { color:var(--cyan); text-shadow:0 0 8px var(--cyan); }
+  .hud .lives { letter-spacing:.1em; }
+  .hud .best  { color:var(--yellow); text-shadow:0 0 8px var(--yellow); }
+
+  .stage {
+    position:relative; width:calc(100% - 1rem); max-width:900px; flex:1; min-height:0;
+    border:4px solid var(--cyan); border-radius:18px;
+    box-shadow:0 0 28px rgba(0,240,255,.4), inset 0 0 40px rgba(0,0,0,.35);
+    overflow:hidden; background:#05000f;
+  }
+  canvas { display:block; width:100%; height:100%; }
+
+  .popup {
+    position:absolute; font-family:'Bungee',sans-serif; pointer-events:none;
+    white-space:nowrap; transform:translate(-50%,-50%);
+    animation:floatUp 1.3s ease-out forwards; text-shadow:0 2px 6px rgba(0,0,0,.6);
+    font-size:1.3rem;
+  }
+  @keyframes floatUp {
+    0%{opacity:0; transform:translate(-50%,-50%) scale(.6);}
+    20%{opacity:1; transform:translate(-50%,-70%) scale(1.15);}
+    100%{opacity:0; transform:translate(-50%,-190%) scale(1);}
+  }
+
+  .overlay {
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; gap:.9rem;
+    background:rgba(10,0,30,.8); backdrop-filter:blur(4px); padding:1.5rem; z-index:5;
+  }
+  .overlay.hidden { display:none; }
+  .overlay h2 { font-family:'Bungee',sans-serif; font-size:clamp(1.5rem,7vw,2.6rem);
+    background:linear-gradient(90deg,var(--cyan),var(--yellow),var(--pink));
+    -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; }
+  .overlay p { max-width:560px; line-height:1.45; font-size:1.02rem; }
+  .overlay .big { font-size:3rem; line-height:1; }
+  .btn {
+    font-family:'Bungee',sans-serif; text-transform:uppercase; cursor:pointer;
+    border:3px solid #fff; border-radius:50px; padding:.8rem 2rem; font-size:1.1rem;
+    color:var(--ink); background:var(--cyan); box-shadow:0 0 22px var(--cyan);
+    transition:transform .12s, box-shadow .25s;
+  }
+  .btn:hover { transform:scale(1.06); box-shadow:0 0 34px var(--pink); }
+  .hint { opacity:.8; font-size:.95rem; }
+  .keys b { color:var(--yellow); }
+
+  /* touch controls */
+  .pad {
+    width:100%; max-width:900px; display:flex; justify-content:space-between;
+    gap:.6rem; padding:.6rem .8rem .2rem;
+  }
+  .pad .grp { display:flex; gap:.6rem; }
+  .pad button {
+    font-family:'Bungee',sans-serif; font-size:1.5rem; color:#fff; cursor:pointer;
+    width:4.4rem; height:4.4rem; border-radius:18px;
+    background:rgba(255,255,255,.08); border:3px solid var(--cyan);
+    box-shadow:0 0 14px rgba(0,240,255,.45);
+    touch-action:none; -webkit-tap-highlight-color:transparent;
+  }
+  .pad button.thrust { width:7.5rem; border-color:var(--orange); box-shadow:0 0 16px rgba(255,138,0,.6); font-size:1.1rem; }
+  .pad button.on { background:rgba(255,230,0,.3); transform:scale(.95); }
+  @media (hover:hover) and (pointer:fine) { .pad { display:none; } }
+
+  footer { padding:.4rem; font-size:.8rem; opacity:.6; }
+</style>
+</head>
+<body>
+
+  <div class="topbar">
+    <a href="theo-arcade.html">◄ Theo's Arcade</a>
+    <h1>🚀 LUNAR LANDER</h1>
+    <button class="mute" id="muteBtn" title="Toggle sound" aria-label="Toggle sound">🔊</button>
+  </div>
+
+  <div class="hud">
+    <div class="score">Score: <span id="score">0</span></div>
+    <div class="level">Lvl <span id="level">1</span></div>
+    <div class="lives" id="lives">🚀🚀🚀</div>
+    <div class="best">Best: <span id="best">0</span></div>
+  </div>
+
+  <div class="stage" id="stage">
+    <canvas id="game"></canvas>
+
+    <div class="overlay" id="startScreen">
+      <div class="big">🌙🚀✨</div>
+      <h2>Lunar Lander</h2>
+      <p>Gravity is tiny out here, but your lander is <b>super fragile</b>. Touch down on a glowing pad <b>slowly</b> and <b>upright</b>, with both feet on the pad. Smaller pads score more.</p>
+      <p class="hint keys">Keyboard: <b>← →</b> rotate · <b>↑</b> / <b>Space</b> thrust<br>Touch: hold the buttons under the screen</p>
+      <button class="btn" id="startBtn">▶ Launch</button>
+    </div>
+
+    <div class="overlay hidden" id="msgScreen">
+      <div class="big" id="msgEmoji">🚀</div>
+      <h2 id="msgTitle">Touchdown!</h2>
+      <p id="msgText"></p>
+      <button class="btn" id="msgBtn">▶ Next Mission</button>
+    </div>
+  </div>
+
+  <div class="pad" id="pad">
+    <div class="grp">
+      <button data-k="left" aria-label="Rotate left">⟲</button>
+      <button data-k="right" aria-label="Rotate right">⟳</button>
+    </div>
+    <button class="thrust" data-k="thrust" aria-label="Thrust">🔥 THRUST</button>
+  </div>
+
+  <footer>Theo's Arcade · The Eagle has landed (hopefully)</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  const $ = id => document.getElementById(id);
+  const stage = $('stage'), canvas = $('game'), ctx = canvas.getContext('2d');
+  const scoreEl = $('score'), levelEl = $('level'), livesEl = $('lives'), bestEl = $('best');
+  const startScreen = $('startScreen'), msgScreen = $('msgScreen');
+  const msgEmoji = $('msgEmoji'), msgTitle = $('msgTitle'), msgText = $('msgText'), msgBtn = $('msgBtn');
+  const muteBtn = $('muteBtn');
+
+  // ---- tuning (world units: the world is always 600 units tall) ----
+  const WH = 600;
+  const BASE_G = 9;          // micro gravity, units/s²
+  const THRUST = 30;         // engine acceleration, units/s²
+  const ROT_SPEED = 2.6;     // rad/s
+  const SAFE_VY = 18;        // max downward speed for a safe landing
+  const SAFE_VX = 12;        // max sideways speed
+  const SAFE_ANGLE = 0.21;   // ~12°
+  const SEG = 20;            // terrain point spacing
+  const LIVES = 3;
+
+  // lander geometry in local coords (origin = body centre, -y = up)
+  const FEET = [[-11, 12], [11, 12]];
+  const HULL = [[0, -14], [-8, -7], [8, -7], [-9, 3], [9, 3]];
+
+  let W = 0, H = 0, dpr = 1;
+  let WW = 800;              // world width, fixed per level
+  let scale = 1, offX = 0, offY = 0;
+
+  let terrain = [];          // [{x,y}]
+  let pads = [];             // [{x1,x2,y,mult}]
+  let stars = [];
+  let ship = null;           // {x,y,vx,vy,a,fuel}
+  let particles = [];        // exhaust + sparks
+  let debris = [];           // shattered lander bits
+  let state = 'idle';        // idle | flying | landed | crashed | over
+  let level = 1, score = 0, lives = LIVES;
+  let G = BASE_G, maxFuel = 100, burnRate = 5;
+  let muted = false, lastT = 0, flash = 0, shake = 0;
+  const keys = { left:false, right:false, thrust:false };
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+  const pick = arr => arr[(Math.random() * arr.length) | 0];
+  const best = () => { try { return parseInt(localStorage.getItem('lunarBest') || '0', 10) || 0; } catch (e) { return 0; } };
+  const saveBest = v => { try { localStorage.setItem('lunarBest', String(v)); } catch (e) {} };
+
+  // ---- audio ----
+  let actx = null, noiseGain = null;
+  function ensureAudio() {
+    try {
+      if (!actx) {
+        actx = new (window.AudioContext || window.webkitAudioContext)();
+        // looping filtered noise for the engine rumble
+        const len = actx.sampleRate * 2;
+        const buf = actx.createBuffer(1, len, actx.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+        const src = actx.createBufferSource(); src.buffer = buf; src.loop = true;
+        const lp = actx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
+        noiseGain = actx.createGain(); noiseGain.gain.value = 0;
+        src.connect(lp); lp.connect(noiseGain); noiseGain.connect(actx.destination);
+        src.start();
+      }
+      if (actx.state === 'suspended') actx.resume();
+    } catch (e) {}
+  }
+  function setEngine(on) {
+    if (!noiseGain) return;
+    noiseGain.gain.setTargetAtTime(on && !muted ? 0.22 : 0, actx.currentTime, 0.04);
+  }
+  function blip(freq, dur, type, vol) {
+    if (muted) return;
+    try {
+      ensureAudio();
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = type || 'square'; o.frequency.value = freq;
+      o.connect(g); g.connect(actx.destination);
+      const t = actx.currentTime;
+      g.gain.setValueAtTime(vol || .12, t);
+      g.gain.exponentialRampToValueAtTime(.0001, t + (dur || .12));
+      o.start(t); o.stop(t + (dur || .12));
+    } catch (e) {}
+  }
+  function crashSound() {
+    if (muted) return;
+    try {
+      ensureAudio();
+      const len = actx.sampleRate * 0.8;
+      const buf = actx.createBuffer(1, len, actx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2);
+      const src = actx.createBufferSource(); src.buffer = buf;
+      const g = actx.createGain(); g.gain.value = 0.5;
+      src.connect(g); g.connect(actx.destination); src.start();
+    } catch (e) {}
+    blip(140, .4, 'sawtooth', .15); setTimeout(() => blip(80, .5, 'sawtooth', .15), 120);
+  }
+  function landSound() {
+    [523, 659, 784, 1047].forEach((f, i) => setTimeout(() => blip(f, .16, 'square', .1), i * 90));
+  }
+
+  // ---- layout ----
+  function resize() {
+    const r = stage.getBoundingClientRect();
+    W = r.width; H = r.height; dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fitWorld();
+  }
+  function fitWorld() {
+    scale = Math.min(W / WW, H / WH);
+    offX = (W - WW * scale) / 2;
+    offY = (H - WH * scale) / 2;
+  }
+  window.addEventListener('resize', resize);
+
+  // ---- level generation ----
+  function makeLevel() {
+    // world width follows the screen shape at the moment the level starts
+    WW = Math.max(420, Math.min(1400, WH * (W / Math.max(1, H))));
+    fitWorld();
+
+    const n = Math.round(WW / SEG);
+    const step = WW / n;
+    terrain = [];
+    let y = rand(380, 520);
+    for (let i = 0; i <= n; i++) {
+      y += rand(-38, 38);
+      if (Math.random() < 0.12) y += rand(-70, 70); // occasional cliff
+      y = Math.max(300, Math.min(575, y));
+      terrain.push({ x: i * step, y });
+    }
+
+    // pads: fewer/narrower as levels go up; smaller pad = bigger multiplier
+    const shrink = Math.max(0, Math.min(2, Math.floor((level - 1) / 2)));
+    const specs = [
+      { steps: 5 - shrink, mult: 1 },
+      { steps: 4 - shrink, mult: 2 },
+      { steps: 3 - Math.min(1, shrink), mult: 4 },
+    ];
+    if (WW < 620) specs.splice(1, 1);         // narrow screens: two pads
+    pads = [];
+    const used = [];
+    for (const s of specs) {
+      const steps = Math.max(2, s.steps);
+      for (let tries = 0; tries < 300; tries++) {
+        const i0 = 2 + ((Math.random() * (n - steps - 4)) | 0);
+        const i1 = i0 + steps;
+        if (used.some(([a, b]) => i0 <= b + 1 && i1 >= a - 1)) continue;
+        // keep pads away from the launch spot (top-left)
+        if (terrain[i0].x < 90) continue;
+        used.push([i0, i1]);
+        let py = 0;
+        for (let i = i0; i <= i1; i++) py += terrain[i].y;
+        py = Math.max(330, py / (steps + 1));
+        for (let i = i0; i <= i1; i++) terrain[i].y = py;
+        pads.push({ x1: terrain[i0].x, x2: terrain[i1].x, y: py, mult: s.mult });
+        break;
+      }
+    }
+    terrain[n].y = terrain[0].y;               // seamless horizontal wrap
+
+    stars = [];
+    for (let i = 0; i < 120; i++) stars.push({ x: rand(0, WW), y: rand(0, WH * 0.9), r: rand(.4, 1.6), t: rand(0, 6) });
+  }
+
+  function groundY(x) {
+    x = ((x % WW) + WW) % WW;
+    const n = terrain.length - 1, step = WW / n;
+    const i = Math.min(n - 1, Math.floor(x / step));
+    const a = terrain[i], b = terrain[i + 1];
+    return a.y + (b.y - a.y) * ((x - a.x) / step);
+  }
+  function padAt(x) {
+    x = ((x % WW) + WW) % WW;
+    return pads.find(p => x >= p.x1 && x <= p.x2) || null;
+  }
+
+  function spawnShip() {
+    ship = { x: 60, y: 70, vx: rand(8, 16), vy: 0, a: 0, fuel: maxFuel };
+    particles = []; debris = [];
+    state = 'flying';
+  }
+
+  function startLevel() {
+    G = BASE_G * Math.min(1.8, 1 + (level - 1) * 0.08);
+    maxFuel = Math.max(55, 100 - (level - 1) * 6);
+    levelEl.textContent = level;
+    makeLevel();
+    spawnShip();
+  }
+
+  function newGame() {
+    ensureAudio();
+    resize();
+    level = 1; score = 0; lives = LIVES;
+    scoreEl.textContent = 0; renderLives();
+    startScreen.classList.add('hidden'); msgScreen.classList.add('hidden');
+    startLevel();
+  }
+
+  function renderLives() { livesEl.textContent = lives > 0 ? '🚀'.repeat(lives) : '💀'; }
+
+  // ---- physics ----
+  function toWorld(lx, ly) {
+    const c = Math.cos(ship.a), s = Math.sin(ship.a);
+    return [ship.x + lx * c - ly * s, ship.y + lx * s + ly * c];
+  }
+
+  function update(dt) {
+    // stars twinkle / particles even when not flying
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      p.vy += G * 0.5 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.y > groundY(p.x)) { p.y = groundY(p.x); p.vy *= -0.3; p.vx *= 0.6; }
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    for (const d of debris) {
+      if (d.rest) continue;
+      d.vy += G * 1.5 * dt;
+      d.x += d.vx * dt; d.y += d.vy * dt; d.rot += d.vr * dt;
+      const gy = groundY(d.x);
+      if (d.y > gy - 1) {
+        d.y = gy - 1; d.vy *= -0.35; d.vx *= 0.6; d.vr *= 0.5;
+        if (Math.abs(d.vy) < 4) d.rest = true;
+      }
+    }
+    flash = Math.max(0, flash - dt * 2);
+    shake = Math.max(0, shake - dt * 25);
+
+    if (state !== 'flying') { setEngine(false); return; }
+
+    if (keys.left)  ship.a -= ROT_SPEED * dt;
+    if (keys.right) ship.a += ROT_SPEED * dt;
+    ship.a = Math.max(-Math.PI * 0.6, Math.min(Math.PI * 0.6, ship.a));
+
+    const burning = keys.thrust && ship.fuel > 0;
+    let ax = 0, ay = G;
+    if (burning) {
+      ax += THRUST * Math.sin(ship.a);
+      ay -= THRUST * Math.cos(ship.a);
+      ship.fuel = Math.max(0, ship.fuel - burnRate * dt);
+      // exhaust
+      for (let k = 0; k < 3; k++) {
+        const [ex, ey] = toWorld(rand(-3, 3), 9);
+        const sp = rand(40, 80);
+        particles.push({
+          x: ex, y: ey,
+          vx: ship.vx - Math.sin(ship.a) * sp + rand(-10, 10),
+          vy: ship.vy + Math.cos(ship.a) * sp + rand(-10, 10),
+          life: rand(.25, .6), max: .6, kind: 'fire',
+        });
+      }
+      if (ship.fuel === 0) blip(200, .25, 'triangle');
+    }
+    setEngine(burning);
+
+    ship.vx += ax * dt; ship.vy += ay * dt;
+    ship.x += ship.vx * dt; ship.y += ship.vy * dt;
+    ship.x = ((ship.x % WW) + WW) % WW;
+
+    if (ship.y < -260) return crash('Lost in space! You drifted off into the stars.');
+
+    // collisions: hull first (always fatal), then feet
+    for (const [lx, ly] of HULL) {
+      const [wx, wy] = toWorld(lx, ly);
+      if (wy >= groundY(wx)) return crash(crashReason(true));
+    }
+    const feet = FEET.map(([lx, ly]) => toWorld(lx, ly));
+    if (feet.some(([wx, wy]) => wy >= groundY(wx))) {
+      const pA = padAt(feet[0][0]), pB = padAt(feet[1][0]);
+      const onPad = pA && pA === pB;
+      const ok = onPad && ship.vy <= SAFE_VY && Math.abs(ship.vx) <= SAFE_VX && Math.abs(ship.a) <= SAFE_ANGLE;
+      if (ok) return land(pA);
+      return crash(crashReason(false, onPad));
+    }
+  }
+
+  function crashReason(hull, onPad) {
+    const v = Math.ceil(ship.vy), h = Math.ceil(Math.abs(ship.vx));
+    if (ship.vy > SAFE_VY) return `Way too fast! Down speed ${v} (safe ≤ ${SAFE_VY}). Crunch.`;
+    if (Math.abs(ship.vx) > SAFE_VX) return `Sliding sideways at ${h} (safe ≤ ${SAFE_VX}). The legs snapped!`;
+    if (Math.abs(ship.a) > SAFE_ANGLE || hull) return 'Too tilted! Land upright on both feet.';
+    if (!onPad) return 'Missed the pad! Both feet need to be on a glowing pad.';
+    return 'Ouch! That lander is fragile.';
+  }
+
+  function land(pad) {
+    state = 'landed';
+    const softness = Math.max(0, 1 - ship.vy / SAFE_VY);   // gentler = more bonus
+    // settle on the pad
+    ship.y = pad.y - 12; ship.vx = 0; ship.vy = 0; ship.a = 0;
+    setEngine(false);
+    const pts = Math.round((100 + Math.round(ship.fuel) * 2 + 50 * softness) * pad.mult);
+    score += pts; scoreEl.textContent = score;
+    landSound(); flash = 1;
+    const [sx, sy] = toScreen(ship.x, ship.y - 30);
+    popup(`+${pts}${pad.mult > 1 ? ' (x' + pad.mult + ')' : ''}`, sx, sy, '#7cff00');
+    setTimeout(() => showMsg('🏁', pick(['Touchdown!', 'Nailed It!', 'Smooth!', 'Eagle Landed!']),
+      `Landed on the x${pad.mult} pad for <b>+${pts}</b> points with ${Math.round(ship.fuel)} fuel left.<br>Next level: a bit more gravity and less fuel.`,
+      '▶ Next Mission', () => { level++; startLevel(); }), 1100);
+  }
+
+  function crash(reason) {
+    state = 'crashed';
+    setEngine(false);
+    crashSound(); shake = 14; flash = .6;
+    // the brittle lander shatters into its parts
+    const parts = [
+      [[-8, -7], [8, -7]], [[-8, -7], [0, -14]], [[0, -14], [8, -7]],
+      [[-9, 3], [9, 3]], [[-9, 3], [-8, -7]], [[9, 3], [8, -7]],
+      [[-6, 3], [-11, 12]], [[6, 3], [11, 12]], [[-14, 12], [-8, 12]], [[8, 12], [14, 12]],
+      [[-3, 3], [3, 3]], [[-4, -4], [4, -4]],
+    ];
+    for (const [[x1, y1], [x2, y2]] of parts) {
+      const [ax, ay] = toWorld(x1, y1), [bx, by] = toWorld(x2, y2);
+      const cx = (ax + bx) / 2, cy = (ay + by) / 2;
+      debris.push({
+        x: cx, y: Math.min(cy, groundY(cx) - 2), len: Math.hypot(bx - ax, by - ay),
+        rot: Math.atan2(by - ay, bx - ax), vr: rand(-10, 10),
+        vx: ship.vx * 0.3 + rand(-45, 45), vy: -Math.abs(ship.vy) * 0.2 - rand(20, 70),
+      });
+    }
+    for (let i = 0; i < 60; i++) {
+      const ang = rand(0, Math.PI * 2), sp = rand(20, 120);
+      particles.push({ x: ship.x, y: ship.y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 30,
+        life: rand(.5, 1.4), max: 1.4, kind: Math.random() < .5 ? 'fire' : 'spark' });
+    }
+    ship = null;
+    lives--; renderLives();
+
+    setTimeout(() => {
+      if (lives > 0) {
+        showMsg('💥', pick(['Crashed!', 'Kaboom!', 'Shattered!']),
+          `${reason}<br>${lives} lander${lives > 1 ? 's' : ''} left.`,
+          '↻ Try Again', spawnShip);
+      } else {
+        state = 'over';
+        const b = best();
+        const record = score > b;
+        if (record) saveBest(score);
+        bestEl.textContent = Math.max(score, b);
+        showMsg(record && score > 0 ? '🏆' : '🌑', record && score > 0 ? 'New Record!' : 'Game Over',
+          `${reason}<br>You reached level <b>${level}</b> with <b>${score}</b> points.`,
+          '↻ Play Again', newGame);
+      }
+    }, 1400);
+  }
+
+  let msgAction = null;
+  function showMsg(emoji, title, html, btn, action) {
+    msgEmoji.textContent = emoji; msgTitle.textContent = title;
+    msgText.innerHTML = html; msgBtn.textContent = btn;
+    msgAction = action;
+    msgScreen.classList.remove('hidden');
+  }
+  msgBtn.addEventListener('click', () => {
+    msgScreen.classList.add('hidden');
+    ensureAudio();
+    const a = msgAction; msgAction = null;
+    if (a) a();
+  });
+
+  function toScreen(x, y) { return [offX + x * scale, offY + y * scale]; }
+  function popup(text, x, y, color) {
+    const el = document.createElement('div');
+    el.className = 'popup'; el.textContent = text;
+    el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.color = color || '#fff';
+    stage.appendChild(el);
+    setTimeout(() => el.remove(), 1300);
+  }
+
+  // ---- drawing ----
+  function drawLander(x, y, a, burning) {
+    ctx.save();
+    ctx.translate(x, y); ctx.rotate(a);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    // flame
+    if (burning) {
+      const fl = rand(10, 20);
+      const grad = ctx.createLinearGradient(0, 6, 0, 6 + fl);
+      grad.addColorStop(0, '#fff6a0'); grad.addColorStop(.5, '#ff8a00'); grad.addColorStop(1, 'rgba(255,43,214,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.moveTo(-4, 5); ctx.lineTo(0, 6 + fl); ctx.lineTo(4, 5); ctx.closePath(); ctx.fill();
+    }
+    ctx.shadowColor = '#00f0ff'; ctx.shadowBlur = 10;
+    ctx.strokeStyle = '#e8fbff'; ctx.lineWidth = 1.8;
+    // legs
+    ctx.beginPath();
+    ctx.moveTo(-6, 3); ctx.lineTo(-11, 12); ctx.moveTo(-14, 12); ctx.lineTo(-8, 12);
+    ctx.moveTo(6, 3); ctx.lineTo(11, 12); ctx.moveTo(8, 12); ctx.lineTo(14, 12);
+    ctx.stroke();
+    // body
+    ctx.fillStyle = '#2a1060';
+    ctx.beginPath();
+    ctx.moveTo(0, -14); ctx.lineTo(8, -7); ctx.lineTo(9, 3); ctx.lineTo(-9, 3); ctx.lineTo(-8, -7); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    // nozzle
+    ctx.beginPath(); ctx.moveTo(-3, 3); ctx.lineTo(-4, 6); ctx.lineTo(4, 6); ctx.lineTo(3, 3); ctx.stroke();
+    // window
+    ctx.shadowColor = '#ffe600';
+    ctx.fillStyle = '#ffe600';
+    ctx.beginPath(); ctx.arc(0, -5, 2.8, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+
+  function draw(t) {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    if (!terrain.length) return;
+
+    const sx = shake ? rand(-shake, shake) : 0, sy = shake ? rand(-shake, shake) : 0;
+    ctx.save();
+    ctx.translate(offX + sx, offY + sy);
+    ctx.scale(scale, scale);
+
+    // clip to world
+    ctx.beginPath(); ctx.rect(0, 0, WW, WH); ctx.clip();
+
+    // stars
+    for (const s of stars) {
+      ctx.globalAlpha = .45 + .45 * Math.sin(t / 700 + s.t);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(s.x, s.y, s.r, s.r);
+    }
+    ctx.globalAlpha = 1;
+    // planet in the sky
+    ctx.fillStyle = 'rgba(255,43,214,.25)';
+    ctx.beginPath(); ctx.arc(WW * 0.82, 90, 34, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,240,255,.35)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(WW * 0.82, 90, 56, 10, -0.3, 0, Math.PI * 2); ctx.stroke();
+
+    // terrain
+    const grad = ctx.createLinearGradient(0, 300, 0, WH);
+    grad.addColorStop(0, '#3a1670'); grad.addColorStop(1, '#12002e');
+    ctx.fillStyle = grad;
+    ctx.beginPath(); ctx.moveTo(0, WH);
+    for (const p of terrain) ctx.lineTo(p.x, p.y);
+    ctx.lineTo(WW, WH); ctx.closePath(); ctx.fill();
+    ctx.shadowColor = '#ff2bd6'; ctx.shadowBlur = 12;
+    ctx.strokeStyle = '#ff2bd6'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    terrain.forEach((p, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y));
+    ctx.stroke();
+
+    // pads
+    for (const p of pads) {
+      const col = p.mult === 4 ? '#ffe600' : p.mult === 2 ? '#00f0ff' : '#7cff00';
+      ctx.shadowColor = col; ctx.shadowBlur = 16 + 6 * Math.sin(t / 250);
+      ctx.strokeStyle = col; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(p.x1, p.y); ctx.lineTo(p.x2, p.y); ctx.stroke();
+      // landing lights
+      const blink = Math.floor(t / 400) % 2;
+      ctx.fillStyle = blink ? col : '#fff';
+      ctx.fillRect(p.x1 - 1, p.y - 6, 3, 3); ctx.fillRect(p.x2 - 2, p.y - 6, 3, 3);
+      ctx.shadowBlur = 0;
+      ctx.font = 'bold 15px Bungee, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.fillStyle = col;
+      ctx.fillText('x' + p.mult, (p.x1 + p.x2) / 2, p.y + 8);
+    }
+    ctx.shadowBlur = 0;
+
+    // particles
+    for (const p of particles) {
+      const k = Math.max(0, p.life / p.max);
+      ctx.globalAlpha = k;
+      ctx.fillStyle = p.kind === 'spark' ? '#ffffff' : (k > .5 ? '#ffe600' : '#ff2bd6');
+      const r = p.kind === 'spark' ? 1.5 : 1 + 2.5 * k;
+      ctx.fillRect(p.x - r / 2, p.y - r / 2, r, r);
+    }
+    ctx.globalAlpha = 1;
+
+    // debris
+    ctx.strokeStyle = '#e8fbff'; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+    ctx.shadowColor = '#00f0ff'; ctx.shadowBlur = 8;
+    for (const d of debris) {
+      ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.rot);
+      ctx.beginPath(); ctx.moveTo(-d.len / 2, 0); ctx.lineTo(d.len / 2, 0); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.shadowBlur = 0;
+
+    // lander (drawn twice near the edges so wrap looks seamless)
+    if (ship) {
+      const burning = state === 'flying' && keys.thrust && ship.fuel > 0;
+      drawLander(ship.x, ship.y, ship.a, burning);
+      if (ship.x < 20) drawLander(ship.x + WW, ship.y, ship.a, burning);
+      if (ship.x > WW - 20) drawLander(ship.x - WW, ship.y, ship.a, burning);
+      // off-the-top marker
+      if (ship.y < 0) {
+        ctx.fillStyle = '#ffe600';
+        ctx.beginPath(); ctx.moveTo(ship.x, 4); ctx.lineTo(ship.x - 7, 16); ctx.lineTo(ship.x + 7, 16); ctx.closePath(); ctx.fill();
+      }
+    }
+
+    if (flash) {
+      ctx.fillStyle = `rgba(255,255,255,${flash * .25})`;
+      ctx.fillRect(0, 0, WW, WH);
+    }
+    ctx.restore();
+
+    if (ship && state === 'flying') drawGauges();
+  }
+
+  function drawGauges() {
+    const alt = Math.max(0, groundY(ship.x) - (ship.y + 12));
+    const vyOk = ship.vy <= SAFE_VY, vxOk = Math.abs(ship.vx) <= SAFE_VX, aOk = Math.abs(ship.a) <= SAFE_ANGLE;
+    const good = '#7cff00', bad = '#ff3b6b';
+    const fs = Math.max(11, Math.min(15, W / 42));
+    const x = 10, lh = fs * 1.35;
+    let y = 10;
+    ctx.font = `700 ${fs}px Fredoka, system-ui, sans-serif`;
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 4;
+    const row = (label, val, ok) => {
+      ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillText(label, x, y);
+      ctx.fillStyle = ok === undefined ? '#fff' : ok ? good : bad;
+      ctx.fillText(val, x + fs * 4.6, y); y += lh;
+    };
+    row('ALT', String(Math.round(alt)));
+    row('DOWN', `${ship.vy >= 0 ? '▼' : '▲'} ${Math.abs(Math.round(ship.vy))}`, vyOk);
+    row('SIDE', `${ship.vx >= 0 ? '▶' : '◀'} ${Math.abs(Math.round(ship.vx))}`, vxOk);
+    row('TILT', `${Math.round(ship.a * 180 / Math.PI)}°`, aOk);
+    // fuel bar
+    ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillText('FUEL', x, y);
+    const bw = fs * 6, bh = fs * .8, bx = x + fs * 4.6, by = y + fs * .15;
+    const k = ship.fuel / 100;
+    ctx.strokeStyle = 'rgba(255,255,255,.6)'; ctx.lineWidth = 1.5; ctx.strokeRect(bx, by, bw, bh);
+    ctx.fillStyle = k > .3 ? '#ffe600' : (Math.floor(performance.now() / 250) % 2 ? bad : '#ff8a00');
+    ctx.fillRect(bx + 1, by + 1, Math.max(0, (bw - 2) * k), bh - 2);
+    y += lh;
+    if (vyOk && vxOk && aOk && alt < 120) {
+      ctx.fillStyle = good; ctx.fillText('✓ SAFE SPEED', x, y);
+    } else if (alt < 120) {
+      ctx.fillStyle = bad; ctx.fillText('⚠ TOO FAST / TILTED', x, y);
+    }
+    ctx.shadowBlur = 0;
+  }
+
+  function frame(t) {
+    const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
+    update(dt); draw(t);
+    requestAnimationFrame(frame);
+  }
+
+  // ---- input ----
+  const KEYMAP = {
+    ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
+    ArrowUp: 'thrust', KeyW: 'thrust', Space: 'thrust',
+  };
+  window.addEventListener('keydown', e => {
+    const k = KEYMAP[e.code];
+    if (k) { e.preventDefault(); keys[k] = true; ensureAudio(); }
+    if (e.code === 'Enter') {
+      if (!startScreen.classList.contains('hidden')) newGame();
+      else if (!msgScreen.classList.contains('hidden')) msgBtn.click();
+    }
+  });
+  window.addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = false; });
+  window.addEventListener('blur', () => { keys.left = keys.right = keys.thrust = false; });
+
+  document.querySelectorAll('#pad button').forEach(b => {
+    const k = b.dataset.k;
+    const on = e => { e.preventDefault(); ensureAudio(); keys[k] = true; b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (_) {} };
+    const off = () => { keys[k] = false; b.classList.remove('on'); };
+    b.addEventListener('pointerdown', on);
+    b.addEventListener('pointerup', off);
+    b.addEventListener('pointercancel', off);
+    b.addEventListener('lostpointercapture', off);
+    b.addEventListener('contextmenu', e => e.preventDefault());
+  });
+
+  $('startBtn').addEventListener('click', newGame);
+  muteBtn.addEventListener('click', () => {
+    muted = !muted; muteBtn.textContent = muted ? '🔇' : '🔊'; muteBtn.classList.toggle('off', muted);
+    if (muted) setEngine(false);
+  });
+
+  resize();
+  bestEl.textContent = best();
+  makeLevel();                 // scenery behind the start screen
+  lastT = performance.now();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
